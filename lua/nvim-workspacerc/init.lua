@@ -1,20 +1,25 @@
 local M = {}
 
----@class WSConfig
+---@alias ModeType "prefix" | "full"
+
+---@class WorkSpaceConfig
 ---@field path ?string
----@field mode "prefix" | "match" | nil
+---@field mode ModeType | nil
 ---@field filetype ?string
 ---@field cb ?function
 
 local AUTOCMD_GROUP = "workspacerc"
 
+---@param str string
+---@param prefix string
 local function startWith(str, prefix)
     return string.sub(str, 1, #prefix) == prefix
 end
 
+---@param path string
 ---@param ft string
 ---@param cb function
-local function add_callback_for_filetype(path, ft, cb)
+local function add_callback(path, ft, cb)
     vim.api.nvim_create_autocmd({ "FileType" }, {
         group = AUTOCMD_GROUP,
         desc = "Run workspacerc callback for filetype " .. ft .. " in workspace " .. path,
@@ -26,6 +31,8 @@ local function add_callback_for_filetype(path, ft, cb)
     })
 end
 
+---@param path string
+---@param mode ModeType | nil
 local function is_filepath_match(cwd, path, mode)
     if cwd == nil or cwd == "" then
         return false
@@ -36,7 +43,7 @@ local function is_filepath_match(cwd, path, mode)
         return true
     end
 
-    if mode == "match" and cwd == path then
+    if mode == "full" and cwd == path then
         return true
     end
 
@@ -47,15 +54,24 @@ local function is_filepath_match(cwd, path, mode)
     return false
 end
 
----@param user_config WSConfig
+---@param user_config WorkSpaceConfig
 function M.setup(user_config)
     user_config = user_config or {}
-    vim.api.nvim_create_augroup(AUTOCMD_GROUP,{clear = true})
+    vim.api.nvim_create_augroup(AUTOCMD_GROUP, { clear = true })
 
     local current_path = vim.fn.getcwd()
     for _, ws in pairs(user_config) do
         if is_filepath_match(current_path, ws.path, ws.mode) then
-            add_callback_for_filetype(ws.path or "*", ws.filetype or "*", ws.cb)
+            local filetypes = { "*" };
+            if (type(ws.filetype) == "string") then
+                filetypes = { ws.filetype }
+            elseif (type(ws.filetype) == "table") then
+                filetypes = ws.filetype
+            end
+
+            for _, ft in pairs(filetypes) do
+                add_callback(ws.path or "*", ft, ws.cb)
+            end
         end
     end
 end
